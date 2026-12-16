@@ -4,12 +4,14 @@ Route Neovim's messages with plain Lua functions. It handles `vim.notify`, the m
 
 It's meant for setups that rely on Neovim 0.12's ui2 instead of noice.nvim, but still want noice-style routing. For example, errors can show as toasts while chatter goes to the small message window that disappears on its own.
 
-Requires Neovim ≥ 0.12. The `msg_show` source and the `ui2` backend need ui2 to be enabled:
+Requires Neovim ≥ 0.12. Tested on 0.12.7 and 0.13.0. The `msg_show` source and the `ui2` backend need ui2 to be enabled:
 
 ```lua
 vim.o.cmdheight = 0
 require("vim._core.ui2").enable({ msg = { targets = "msg" } })
 ```
+
+On 0.13, ui2 takes how long messages stay up, and the window heights, from the `'messagesopt'` option (e.g. `set messagesopt+=timeout:4000`) rather than from `enable()`.
 
 ## Setup
 
