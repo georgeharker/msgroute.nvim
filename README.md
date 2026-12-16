@@ -44,14 +44,96 @@ When no route matches, `defaults[event]` applies: `notify → "toast"` and `prog
 
 ### Filters
 
-Filters are just functions. `msgroute.filters` provides builders: `event(...)`, `kind(...)`, `find(pat, plain)`, `title(pat, plain)`, `source(pat)`, `min_level(l)`, `max_level(l)`, `lines_over(n)`. It also provides combinators: `all(...)`, `any(...)`, `negate(f)`. A few filters are ready-made: `errors`, `warnings`, `notify`, `msg_show`, `progress`, `nvim_errors`, `search_not_found`, `written`, `undo`.
+A filter is any function that takes a message and returns true to match it:
 
-A message (`msgroute.Message`) has these fields:
+```lua
+{ filter = function(msg) return msg.event == "notify" and msg.level >= vim.log.levels.WARN end, view = "toast" }
+```
 
-- `event`: `"notify"`, `"msg_show"` or `"progress"`
-- `kind`: the `msg_show` kind (such as `emsg` or `wmsg`), `"notify"` or `"lsp"`
-- `text`, `level`, `title`, `id`, `opts`, `history`
-- `progress`: `{ status, percent, source, title, message, done }`
+`require("msgroute.filters")` provides builders and combinators for common cases. Each one returns a filter, so they compose:
+
+```lua
+local F = require("msgroute.filters")
+F.all(F.msg_show, F.kind("emsg"), F.find("E486:", true))
+```
+
+#### The message
+
+What a filter sees depends on where the message came from (`msg.event`):
+
+| field | `"notify"` (`vim.notify`) | `"msg_show"` (Neovim's own messages, via ui2) | `"progress"` (LSP progress) |
+|---|---|---|---|
+| `kind` | `"notify"` | the [message kind](#message-kinds) | `"lsp"`, or `"progress"` for another plugin's `nvim_echo` progress |
+| `text` | the message | the message chunks joined together | `"<title> <message> (NN%)"` |
+| `level` | the level passed in (`INFO` if none) | worked out from `kind`: `emsg`, `echoerr`, `lua_error` and `rpc_error` are `ERROR`, `wmsg` is `WARN`, everything else is `INFO` | `INFO` |
+| `title` | `opts.title` | always `nil` | the LSP client name |
+| `id` | `opts.id` | the ui2 message id | stable for each progress task |
+| `opts` | the `opts` table passed in | `{}` | `{}` |
+| `progress` | `nil` | `nil` | `{ status, percent, source, title, message, done }` |
+
+`text` is never nil. `title` and `progress` are often nil, so check for nil before indexing them: `msg.title and msg.title:find(...)`. The `title()` and `source()` builders already do.
+
+#### Builders
+
+| builder | matches when |
+|---|---|
+| `event(...)` | `msg.event` is one of the arguments: `"notify"`, `"msg_show"`, `"progress"` |
+| `kind(...)` | `msg.kind` is one of the arguments, e.g. `F.kind("emsg", "echoerr")` |
+| `find(pattern, plain?)` | `msg.text` matches a [Lua pattern](https://www.lua.org/manual/5.1/manual.html#5.4.1). Pass `plain = true` to match a substring literally, which is easier for text with `.`, `%`, `(`, `[` or `-` in it |
+| `title(pattern, plain?)` | `msg.title` matches. Never matches when there is no title (all `msg_show` messages) |
+| `source(pattern)` | `msg.progress.source` (the LSP client name) matches a Lua pattern |
+| `min_level(level)` | `msg.level >= level`, i.e. this severity or worse. `F.min_level(vim.log.levels.WARN)` matches warnings and errors |
+| `max_level(level)` | `msg.level <= level`, i.e. this severity or milder |
+| `lines_over(n)` | `msg.text` has more than `n` lines |
+
+Combinators: `all(f, ...)` matches when every filter does, `any(f, ...)` when at least one does, and `negate(f)` inverts a filter.
+
+#### Ready-made filters
+
+| filter | equivalent to |
+|---|---|
+| `notify`, `msg_show`, `progress` | `event("notify")`, `event("msg_show")`, `event("progress")` |
+| `errors` | `min_level(ERROR)` |
+| `warnings` | `min_level(WARN)`: warnings and errors |
+| `nvim_errors` | `all(msg_show, errors)`: Neovim's own errors, not `vim.notify` |
+| `search_not_found` | `all(kind("emsg"), find("E486:", true))` |
+| `written` | a `msg_show` message containing `NNL, NNB`, as in `"foo.lua" 42L, 1234B written` |
+| `undo` | `kind("undo")`, or text like `1 change; before #3`, `3 fewer lines`, `2 more lines` |
+
+#### Message kinds
+
+These are the `kind` values for `msg_show` messages, from `:help ui-messages`:
+
+| kind | from |
+|---|---|
+| `emsg` | errors (`E123: …`, `:throw`) |
+| `echoerr` | `:echoerr` |
+| `lua_error` | an error in `:lua` code |
+| `rpc_error` | an error response from `rpcrequest()` |
+| `wmsg` | warnings ("search hit BOTTOM", `W10`, …) |
+| `echo` | `:echo` |
+| `echomsg` | `:echomsg` |
+| `lua_print` | `print()` from Lua |
+| `list_cmd` | list output from `:ls`, `:set`, `:hi`, … |
+| `shell_cmd`, `shell_out`, `shell_err`, `shell_ret` | `:!cmd`: the command, its stdout, its stderr and its return code |
+| `undo` | `:undo` / `:redo` |
+| `quickfix` | quickfix navigation |
+| `completion` | insert-mode completion messages |
+| `verbose` | `'verbose'` output |
+| `progress` | another plugin's `nvim_echo(..., { kind = "progress" })` |
+| `""` | unknown. Many messages, including write confirmations, have no kind |
+
+Some kinds never reach filters. `passthrough_kinds` (default: `search_cmd`, `search_count`, `empty`, `wildlist`, `confirm`, `confirm_sub`, `return_prompt`) are always left to ui2, because ui2 draws them specially. Change the setting to route them anyway, at your own risk.
+
+#### Finding out what a message is
+
+`:MsgRoute log` opens the last 200 messages with their event, kind, level, title and text, plus the route that matched (`route 3`, `default`, `unrouted`, `passthrough_kinds`) and the view and backend that showed it (`toast:snacks`). Make the message happen, open the log, and write a filter for the row you see. `:MsgRoute clear` empties the log, and `log = { size = N }` in `setup()` changes how many messages it keeps.
+
+#### Rules for filter functions
+
+- **Keep them quick, and free of side effects.** A filter for a `msg_show` message runs inside ui2's message handler, while Neovim is drawing the screen. Don't echo or notify, and don't redraw, change windows or change buffers from inside a filter. A `view` function has to follow the same rules.
+- **Errors are contained.** If a filter or `view` function throws an error, that message is treated as not matching. msgroute reports the error once with `nvim_echo`, then skips that route until `setup()` runs again. Other routes and other messages carry on as normal.
+- **Routes are checked in order**, so put the specific routes (one plugin, one error number) above the broad ones (`nvim_errors`, `warnings`).
 
 ### Views
 

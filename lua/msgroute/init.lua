@@ -24,6 +24,24 @@ end
 function M.setup(opts)
     config.setup(opts)
     require("msgroute.router").reset()
+    require("msgroute.log").set_size(config.options.log.size)
+
+    vim.api.nvim_create_user_command("MsgRoute", function(cmd)
+        local sub = cmd.fargs[1] or "log"
+        if sub == "log" then
+            require("msgroute.log").open()
+        elseif sub == "clear" then
+            require("msgroute.log").clear()
+        else
+            vim.api.nvim_echo({ { "MsgRoute: unknown subcommand " .. sub, "ErrorMsg" } }, false, {})
+        end
+    end, {
+        nargs = "?",
+        complete = function()
+            return { "log", "clear" }
+        end,
+        desc = "msgroute: show / clear the routing log",
+    })
 
     attach_sources()
     local lsp = config.options.sources.lsp_progress

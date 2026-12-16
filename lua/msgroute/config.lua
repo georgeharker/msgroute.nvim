@@ -55,6 +55,9 @@ local defaults = {
         emit_event = true,
     },
 
+    -- messages kept for :MsgRoute log
+    log = { size = 200 },
+
     -- msg_show kinds never routed (ui2 renders these specially)
     passthrough_kinds = {
         "search_cmd",

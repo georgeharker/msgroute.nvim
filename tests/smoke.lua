@@ -69,6 +69,20 @@ lsp("end", {})
 ok(#spy == 2 and spy[1].text == "Indexing (0%)" and spy[2].done, "lsp progress begin/end (report throttled)")
 ok(#events == 2 and events[2].status == "success", "Progress autocmd emitted for non-ui2 view")
 ok(orig_notify_calls == 0, "orig vim.notify not called")
+
+-- a throwing filter must not break routing
+mr.setup({ views = { toast = { backend = "spy", tag = "toast" } }, routes = {
+  { filter = function(m) return m.title:find("x") end, view = "skip" }, -- title is nil for msg_show
+} })
+spy = {}
+local before = #seen_orig
+ui.msg.msg_show("", { { 0, "after broken filter", 0 } }, false, true, false, 20, "")
+ok(#seen_orig == before + 1, "throwing filter: message still reaches ui2")
+vim.notify("still works", vim.log.levels.INFO, { title = "abc" })
+ok(spy[#spy] and spy[#spy].text == "still works", "throwing filter: later messages still routed")
+local lines = require("msgroute.log").lines()
+ok(lines[#lines]:find("still works", 1, true) and lines[#lines]:find("default", 1, true), "log records route and view")
+ok(lines[#lines - 1]:find("unrouted", 1, true), "log records unrouted msg_show")
 mr.disable()
 ok(vim.notify ~= require("msgroute.sources.notify").notify, "disable restores vim.notify")
 vim.cmd(failed and "cq" or "qa!")

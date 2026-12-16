@@ -1,5 +1,6 @@
 local config = require("msgroute.config")
 local registry = require("msgroute.backend")
+local log = require("msgroute.log")
 
 local M = {}
 
@@ -35,23 +36,69 @@ end
 
 function M.reset()
     instances = {}
+    reported = {}
+end
+
+---@type table<msgroute.Route, true>
+local reported = {}
+
+--- A throwing filter/view function is treated as "no match" and reported
+--- once per route. Reported with nvim_echo (scheduled), never vim.notify,
+--- so a broken route can't recurse through msgroute.
+---@param i integer
+---@param r msgroute.Route
+---@param what string
+---@param err any
+local function route_error(i, r, what, err)
+    if reported[r] then
+        return
+    end
+    reported[r] = true
+    vim.schedule(function()
+        vim.api.nvim_echo({
+            { ("msgroute: route %d %s failed (route disabled until setup()): %s"):format(i, what, err), "ErrorMsg" },
+        }, true, {})
+    end)
+end
+
+---@param i integer
+---@param r msgroute.Route
+---@param msg msgroute.Message
+---@return string? view
+local function eval_route(i, r, msg)
+    if reported[r] then
+        return nil
+    end
+    if r.filter ~= nil then
+        local ok, res = pcall(r.filter, msg)
+        if not ok then
+            return route_error(i, r, "filter", res)
+        end
+        if not res then
+            return nil
+        end
+    end
+    local v = r.view
+    if type(v) == "function" then
+        local ok, res = pcall(v, msg)
+        if not ok then
+            return route_error(i, r, "view function", res)
+        end
+        v = res
+    end
+    return v
 end
 
 ---@param msg msgroute.Message
----@return {view: string, opts?: table}[]
+---@return {view: string, opts?: table, route?: integer}[]
 function M.match(msg)
     local out = {}
-    for _, r in ipairs(config.options.routes) do
-        if r.filter == nil or r.filter(msg) then
-            local v = r.view
-            if type(v) == "function" then
-                v = v(msg)
-            end
-            if v then
-                out[#out + 1] = { view = v, opts = r.opts }
-                if not r.continue then
-                    return out
-                end
+    for i, r in ipairs(config.options.routes) do
+        local v = eval_route(i, r, msg)
+        if v then
+            out[#out + 1] = { view = v, opts = r.opts, route = i }
+            if not r.continue then
+                return out
             end
         end
     end
@@ -105,13 +152,20 @@ end
 function M.dispatch(msg)
     local matches = M.match(msg)
     if #matches == 0 then
+        log.add(msg, "unrouted", {})
         return false
     end
     local handled = false
+    local shown, routes = {}, {}
     for _, m in ipairs(matches) do
+        routes[#routes + 1] = m.route and ("route " .. m.route) or "default"
         local b = M.view(m.view)
+        if not b then
+            shown[#shown + 1] = m.view .. "(unavailable)"
+        end
         if b then
             handled = true
+            shown[#shown + 1] = m.view .. ":" .. b.name
             local vmsg = msg
             if m.opts then
                 vmsg = msg:copy()
@@ -128,6 +182,7 @@ function M.dispatch(msg)
             end
         end
     end
+    log.add(msg, table.concat(routes, ","), shown)
     if msg.event == "progress" then
         if vim.in_fast_event() then
             vim.schedule(function()

@@ -92,6 +92,7 @@ local function handler(...)
     end
 
     if vim.tbl_contains(config.options.passthrough_kinds, kind) then
+        require("msgroute.log").add(Message.from_msg_show(args), "passthrough_kinds", { "ui2" })
         return orig(...)
     end
 

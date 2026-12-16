@@ -146,6 +146,9 @@ F.search_not_found = F.all(F.kind("emsg"), F.find("E486:", true))
 --- Write confirmations: `"foo.lua" 42L, 1234B written`.
 F.written = F.all(F.msg_show, F.find("%d+L, %d+B"))
 --- Undo/redo summaries: "1 change; before #3  2 seconds ago".
-F.undo = F.all(F.msg_show, F.any(F.find("^%d+ changes?; "), F.find("^%d+ fewer lines"), F.find("^%d+ more lines?")))
+F.undo = F.all(
+    F.msg_show,
+    F.any(F.kind("undo"), F.find("^%d+ changes?; "), F.find("^%d+ fewer lines"), F.find("^%d+ more lines?"))
+)
 
 return F
