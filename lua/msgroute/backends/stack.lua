@@ -3,6 +3,8 @@
 --   style    style name or table (with optional `base`), default "card"
 --   timeout  ms, or false to keep until dismissed (default 3000)
 --   keep     fun(msg): boolean, keep the toast past its timeout while true
+--   icons    per-level icons ({ Error = "..." }, strings or fun(msg))
+--   history  false to leave this view's toasts out of the history
 
 local Backend = require("msgroute.backend").Backend
 
@@ -50,6 +52,7 @@ function Stack:progress(msg)
         self:opts_for(msg, {
             icon = done and (self.opts.done_icon or "\u{f00c} ") or (self.opts.running_icon or "\u{f110} "),
             timeout = done and self:timeout(msg, 2000) or false,
+            history = done, -- only the outcome, not every update
         })
     )
 end

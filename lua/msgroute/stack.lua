@@ -44,7 +44,7 @@ local LEVEL = {
 ---@field title? "border"|"inline"|false   where msg.title goes
 ---@field title_pos? "left"|"center"|"right"
 ---@field icon? "title"|"inline"|false     where the level icon goes
----@field icons? table<string, string>     per-level icons ("Error" = ...)
+---@field icons? msgroute.stack.Icons     per-level icons for this style
 ---@field align? "left"|"right"
 ---@field padding? integer    columns either side of the text
 ---@field width? {min?: number, max?: number}  max < 1 = fraction of 'columns'
@@ -85,6 +85,9 @@ M.styles = {
     },
 }
 
+---@alias msgroute.stack.Icons table<"Error"|"Warn"|"Info"|"Debug"|"Trace", string|fun(msg: msgroute.Message): string>
+
+---@type msgroute.stack.Icons
 M.icons = {
     Error = "\u{f057} ",
     Warn = "\u{f071} ",
@@ -126,6 +129,11 @@ local function set_hl()
             api.nvim_set_hl(0, "MsgrouteStack" .. part .. lvl, { link = link, default = true })
         end
     end
+    for name, link in pairs({ History = "NormalFloat", HistoryBorder = "FloatBorder" }) do
+        api.nvim_set_hl(0, "Msgroute" .. name, { link = link, default = true })
+    end
+    api.nvim_set_hl(0, "MsgrouteHistoryDate", { link = "Special", default = true })
+    api.nvim_set_hl(0, "MsgrouteHistoryTitle", { link = "Title", default = true })
 end
 set_hl()
 api.nvim_create_autocmd("ColorScheme", {
@@ -185,7 +193,7 @@ end
 local function layout_text(t)
     local msg, style = t.msg, get_style(t.opts.style)
     local level = LEVEL[msg.level] or "Info"
-    local icon = t.opts.icon or msg.opts.icon or (style.icons or {})[level] or M.icons[level]
+    local icon = t.opts.icon or msg.opts.icon or M.icon(msg, level, t.opts.icons, style.icons)
     if style.icon == false then
         icon = ""
     end
@@ -471,6 +479,141 @@ local function arm(t)
     )
 end
 
+--- Level icon: the first set of view `icons`, style `icons`, config
+--- `stack.icons`, then the built-in ones. An entry is a string or fun(msg).
+---@param msg msgroute.Message
+---@param level string
+---@param ... msgroute.stack.Icons?
+---@return string
+function M.icon(msg, level, ...)
+    local n = select("#", ...)
+    local sets = { ... } -- may have nil gaps: walk by count
+    sets[n + 1], sets[n + 2] = user().icons, M.icons
+    for i = 1, n + 2 do
+        local v = sets[i] and sets[i][level]
+        if type(v) == "function" then
+            v = v(msg)
+        end
+        if v ~= nil then
+            return v
+        end
+    end
+    return ""
+end
+
+-- History --------------------------------------------------------------------
+
+---@class msgroute.stack.Entry
+---@field time integer
+---@field level string
+---@field icon string
+---@field title? string
+---@field text string
+
+---@type msgroute.stack.Entry[]
+local history = {}
+---@type table<any, msgroute.stack.Entry>
+local history_by_key = {}
+
+---@param msg msgroute.Message
+---@param opts table
+local function record(msg, opts)
+    local level = LEVEL[msg.level] or "Info"
+    local key = msg.id
+    local e = key ~= nil and history_by_key[key] or nil
+    if not e then
+        e = {}
+        history[#history + 1] = e
+        if key ~= nil then
+            history_by_key[key] = e
+        end
+        local size = (user().history or {}).size or 200
+        while #history > size do
+            local old = table.remove(history, 1)
+            for k, v in pairs(history_by_key) do
+                if v == old then
+                    history_by_key[k] = nil
+                end
+            end
+        end
+    end
+    e.time, e.level, e.title, e.text = os.time(), level, msg.title, msg.text
+    e.icon = opts.icon or msg.opts.icon or M.icon(msg, level, opts.icons, get_style(opts.style).icons)
+end
+
+---@return msgroute.stack.Entry[] oldest first
+function M.get_history()
+    return vim.deepcopy(history)
+end
+
+function M.clear_history()
+    history, history_by_key = {}, {}
+end
+
+local HISTORY_FT = "msgroute_history"
+
+--- Toggle a window listing past toasts, newest first.
+function M.show_history()
+    if vim.bo.filetype == HISTORY_FT then
+        return vim.cmd.close()
+    end
+    local cfg = user().history or {}
+    local date_format = cfg.date_format or "%R"
+    local lines, marks = {}, {}
+    for i = #history, 1, -1 do
+        local e = history[i]
+        local parts = {
+            { os.date(date_format, e.time), "MsgrouteHistoryDate" },
+            { e.icon ~= "" and vim.trim(e.icon) or nil, "MsgrouteStackIcon" .. e.level },
+            { e.level:upper(), "MsgrouteStackTitle" .. e.level },
+            { e.title ~= "" and e.title or nil, "MsgrouteHistoryTitle" },
+        }
+        local prefix, col, row = "", 0, #lines
+        for _, p in ipairs(parts) do
+            if p[1] then
+                marks[#marks + 1] = { row, col, col + #p[1], p[2] }
+                prefix = prefix .. p[1] .. " "
+                col = col + #p[1] + 1
+            end
+        end
+        local indent = (" "):rep(vim.fn.strdisplaywidth(prefix))
+        for j, l in ipairs(vim.split(e.text, "\n", { plain = true })) do
+            lines[#lines + 1] = (j == 1 and prefix or indent) .. l
+        end
+    end
+    if #lines == 0 then
+        lines = { "No notifications" }
+    end
+    local buf = api.nvim_create_buf(false, true)
+    api.nvim_buf_set_lines(buf, 0, -1, false, lines)
+    for _, m in ipairs(marks) do
+        api.nvim_buf_set_extmark(buf, ns, m[1], m[2], { end_col = m[3], hl_group = m[4] })
+    end
+    vim.bo[buf].modifiable = false
+    vim.bo[buf].bufhidden = "wipe"
+    local w = math.floor(vim.o.columns * (cfg.width or 0.6))
+    local h = math.floor(vim.o.lines * (cfg.height or 0.6))
+    local win = api.nvim_open_win(buf, true, {
+        relative = "editor",
+        width = w,
+        height = h,
+        row = math.floor((vim.o.lines - h) / 2) - 1,
+        col = math.floor((vim.o.columns - w) / 2),
+        border = cfg.border or (vim.o.winborder ~= "" and vim.o.winborder or "rounded"),
+        title = " Notification History ",
+        title_pos = "center",
+        zindex = 100,
+    })
+    vim.wo[win].winhighlight = "Normal:MsgrouteHistory,FloatBorder:MsgrouteHistoryBorder"
+    vim.wo[win].wrap = true
+    vim.wo[win].breakindent = true
+    vim.wo[win].cursorline = true
+    vim.bo[buf].filetype = HISTORY_FT
+    for _, key in ipairs({ "q", "<Esc>" }) do
+        vim.keymap.set("n", key, "<cmd>close<cr>", { buffer = buf, nowait = true, desc = "Close" })
+    end
+end
+
 --- Show (or update, by msg.id) a toast.
 ---@param msg msgroute.Message
 ---@param opts table  stack, style, timeout (ms|false), keep(msg), icon
@@ -491,6 +634,9 @@ function M.show(msg, opts)
         end
     end
     t.msg, t.opts = msg, opts
+    if opts.history ~= false and msg.history ~= false then
+        record(msg, opts)
+    end
     if get_stack(stack).avoid_msg then
         follow_msg_win()
     end

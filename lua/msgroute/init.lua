@@ -30,6 +30,8 @@ function M.setup(opts)
         local sub = cmd.fargs[1] or "log"
         if sub == "log" then
             require("msgroute.log").open()
+        elseif sub == "history" then
+            require("msgroute.stack").show_history()
         elseif sub == "clear" then
             require("msgroute.log").clear()
         else
@@ -38,7 +40,7 @@ function M.setup(opts)
     end, {
         nargs = "?",
         complete = function()
-            return { "log", "clear" }
+            return { "log", "history", "clear" }
         end,
         desc = "msgroute: show / clear the routing log",
     })
@@ -97,6 +99,11 @@ function M.dismiss(stack)
     if package.loaded["msgroute.stack"] then
         require("msgroute.stack").dismiss(stack)
     end
+end
+
+--- Toggle the stack backend's notification history window.
+function M.history()
+    require("msgroute.stack").show_history()
 end
 
 --- Remove all hooks.

@@ -64,6 +64,12 @@ local defaults = {
     stack = {
         stacks = {},
         styles = {},
+        -- per-level icons for every style/view that doesn't set its own:
+        -- { Error = "...", Warn = ..., Info = ..., Debug = ..., Trace = ... },
+        -- each a string or fun(msg): string
+        icons = {},
+        -- :MsgRoute history / require("msgroute").history()
+        history = { size = 200, date_format = "%R", width = 0.6, height = 0.6 },
     },
 
     -- messages kept for :MsgRoute log

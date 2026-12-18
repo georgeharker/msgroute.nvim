@@ -100,4 +100,41 @@ ok(#floats() == 1, "timeout false keeps the progress toast")
 mr.dismiss()
 ok(#floats() == 0, "dismiss() closes everything")
 
+-- icons: view > style > config > built-in; strings or functions
+local S = require("msgroute.stack")
+local m = mr.Message.new({ text = "x", level = vim.log.levels.WARN })
+require("msgroute.config").options.stack.icons = {
+    Warn = "C",
+    Info = function(msg)
+        return "F" .. msg.text
+    end,
+}
+ok(S.icon(m, "Warn", { Warn = "V" }, { Warn = "S" }) == "V", "view icons win")
+ok(S.icon(m, "Warn", nil, { Warn = "S" }) == "S", "then style icons (nil view set skipped)")
+ok(S.icon(m, "Warn", nil, nil) == "C", "then config stack.icons")
+ok(S.icon(m, "Info") == "Fx", "icon functions get the message")
+ok(S.icon(m, "Error") == S.icons.Error, "then the built-in icon")
+
+-- history: newest last, updates by id, running progress left out
+S.clear_history()
+mr.show("top", { text = "first", title = "a" })
+mr.show("bot", { text = "10%", id = "p" })
+mr.show("bot", { text = "done", id = "p" })
+local B = require("msgroute.router").view("bot")
+B:progress(mr.Message.new({ event = "progress", text = "run", id = "lsp1", progress = { done = false } }))
+local h = S.get_history()
+ok(#h == 2 and h[1].text == "first" and h[2].text == "done", "history keeps one entry per id, oldest first")
+B:progress(mr.Message.new({ event = "progress", text = "ok", id = "lsp1", progress = { done = true } }))
+ok(#S.get_history() == 3, "finished progress is recorded")
+mr.history()
+local hb = vim.api.nvim_get_current_buf()
+local hl1 = vim.api.nvim_buf_get_lines(hb, 0, 1, false)[1]
+ok(
+    vim.bo[hb].filetype == "msgroute_history" and hl1:find("INFO", 1, true) and hl1:find("ok", 1, true),
+    "history window lists newest first"
+)
+mr.history()
+ok(vim.bo.filetype ~= "msgroute_history", "history() again closes it")
+mr.dismiss()
+
 vim.cmd(failed and "cq" or "qa!")
