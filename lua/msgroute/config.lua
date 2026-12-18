@@ -32,6 +32,9 @@ local defaults = {
         pager = { backend = "ui2", target = "pager" },
         -- ui2 cmdline area
         cmd = { backend = "ui2", target = "cmd" },
+        -- msgroute's own stacked toasts (see `stack` below)
+        stack = { backend = "stack", stack = "top_right", style = "card" },
+        stack_mini = { backend = "stack", stack = "bottom_right", style = "line", timeout = 2000 },
         -- drop the message
         skip = { backend = "skip" },
     },
@@ -53,6 +56,14 @@ local defaults = {
         -- fire the |Progress| autocmd for progress shown by non-ui2 backends,
         -- so vim.ui.progress_status() works in statuslines regardless of view
         emit_event = true,
+    },
+
+    -- the stack backend's corners and looks, added to / overriding the
+    -- built-in ones (stacks: top_right, bottom_right, top_left, bottom_left;
+    -- styles: card, line). See lua/msgroute/stack.lua for the fields.
+    stack = {
+        stacks = {},
+        styles = {},
     },
 
     -- messages kept for :MsgRoute log

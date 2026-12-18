@@ -91,6 +91,14 @@ function M.show(view, fields)
     b:show(M.Message.new(fields))
 end
 
+--- Close the stack backend's toasts: all of them, or one stack's.
+---@param stack? string
+function M.dismiss(stack)
+    if package.loaded["msgroute.stack"] then
+        require("msgroute.stack").dismiss(stack)
+    end
+end
+
 --- Remove all hooks.
 function M.disable()
     require("msgroute.sources.notify").detach()
