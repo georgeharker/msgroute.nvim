@@ -241,17 +241,22 @@ local function layout_text(t)
     -- border title
     local btitle
     if on_border then
-        local parts = {}
-        if icon_mode == "title" and icon ~= "" then
-            parts[#parts + 1] = { icon, hl.icon }
+        -- " icon title ": the icon's own trailing space is dropped so the
+        -- padding is one space either side whether or not there's a title
+        local items = {}
+        local border_icon = vim.trim(icon)
+        if icon_mode == "title" and border_icon ~= "" then
+            items[#items + 1] = { border_icon, hl.icon }
         end
         if title_mode == "border" and title then
-            parts[#parts + 1] = { title, hl.title }
+            items[#items + 1] = { title, hl.title }
         end
-        if #parts > 0 then
-            table.insert(parts, 1, { " ", hl.border })
-            parts[#parts + 1] = { " ", hl.border }
-            btitle = parts
+        if #items > 0 then
+            btitle = { { " ", hl.border } }
+            for i, item in ipairs(items) do
+                btitle[#btitle + 1] = item
+                btitle[#btitle + 1] = { " ", i < #items and hl.title or hl.border }
+            end
         end
     end
 
