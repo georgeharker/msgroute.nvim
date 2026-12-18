@@ -12,11 +12,11 @@ local config = require("msgroute.config")
 local M = {}
 
 local LEVEL = {
-	[vim.log.levels.ERROR] = "Error",
-	[vim.log.levels.WARN] = "Warn",
-	[vim.log.levels.INFO] = "Info",
-	[vim.log.levels.DEBUG] = "Debug",
-	[vim.log.levels.TRACE] = "Trace",
+    [vim.log.levels.ERROR] = "Error",
+    [vim.log.levels.WARN] = "Warn",
+    [vim.log.levels.INFO] = "Info",
+    [vim.log.levels.DEBUG] = "Debug",
+    [vim.log.levels.TRACE] = "Trace",
 }
 
 ---@class msgroute.stack.Stack
@@ -55,42 +55,42 @@ local LEVEL = {
 
 ---@type table<string, msgroute.stack.Stack>
 M.stacks = {
-	top_right = { anchor = "NE" },
-	bottom_right = { anchor = "SE", avoid_msg = true },
-	top_left = { anchor = "NW" },
-	bottom_left = { anchor = "SW" },
+    top_right = { anchor = "NE" },
+    bottom_right = { anchor = "SE", avoid_msg = true },
+    top_left = { anchor = "NW" },
+    bottom_left = { anchor = "SW" },
 }
 
 ---@type table<string, msgroute.stack.Style>
 M.styles = {
-	-- bordered box, icon + title on the border
-	card = {
-		title = "border",
-		icon = "title",
-		padding = 1,
-		width = { min = 30, max = 0.4 },
-		max_height = 10,
-	},
-	-- one borderless line, icon + title inline, right-aligned (like noice's mini)
-	line = {
-		border = "none",
-		title = "inline",
-		icon = "inline",
-		align = "right",
-		padding = 1,
-		width = { min = 1, max = 0.5 },
-		max_height = 5,
-		winblend = 30,
-		hl = { body = "MsgArea" },
-	},
+    -- bordered box, icon + title on the border
+    card = {
+        title = "border",
+        icon = "title",
+        padding = 1,
+        width = { min = 30, max = 0.4 },
+        max_height = 10,
+    },
+    -- one borderless line, icon + title inline, right-aligned (like noice's mini)
+    line = {
+        border = "none",
+        title = "inline",
+        icon = "inline",
+        align = "right",
+        padding = 1,
+        width = { min = 1, max = 0.5 },
+        max_height = 5,
+        winblend = 30,
+        hl = { body = "MsgArea" },
+    },
 }
 
 M.icons = {
-	Error = "\u{f057} ",
-	Warn = "\u{f071} ",
-	Info = "\u{f05a} ",
-	Debug = "\u{f188} ",
-	Trace = "\u{f040} ",
+    Error = "\u{f057} ",
+    Warn = "\u{f071} ",
+    Info = "\u{f05a} ",
+    Debug = "\u{f188} ",
+    Trace = "\u{f040} ",
 }
 
 local ns = api.nvim_create_namespace("msgroute.stack")
@@ -114,35 +114,35 @@ local by_key = {}
 -- Highlights ----------------------------------------------------------------
 
 local function set_hl()
-	for _, lvl in pairs(LEVEL) do
-		local diag = (lvl == "Debug" or lvl == "Trace") and "Comment" or ("Diagnostic" .. lvl)
-		local links = {
-			Body = "NormalFloat",
-			Border = diag,
-			Title = diag,
-			Icon = diag,
-		}
-		for part, link in pairs(links) do
-			api.nvim_set_hl(0, "MsgrouteStack" .. part .. lvl, { link = link, default = true })
-		end
-	end
+    for _, lvl in pairs(LEVEL) do
+        local diag = (lvl == "Debug" or lvl == "Trace") and "Comment" or ("Diagnostic" .. lvl)
+        local links = {
+            Body = "NormalFloat",
+            Border = diag,
+            Title = diag,
+            Icon = diag,
+        }
+        for part, link in pairs(links) do
+            api.nvim_set_hl(0, "MsgrouteStack" .. part .. lvl, { link = link, default = true })
+        end
+    end
 end
 set_hl()
 api.nvim_create_autocmd("ColorScheme", {
-	group = api.nvim_create_augroup("msgroute.stack.hl", { clear = true }),
-	callback = set_hl,
+    group = api.nvim_create_augroup("msgroute.stack.hl", { clear = true }),
+    callback = set_hl,
 })
 
 -- Config lookups -------------------------------------------------------------
 
 local function user()
-	return config.options.stack or {}
+    return config.options.stack or {}
 end
 
 ---@param name string
 ---@return msgroute.stack.Stack
 local function get_stack(name)
-	return (user().stacks or {})[name] or M.stacks[name] or M.stacks.top_right
+    return (user().stacks or {})[name] or M.stacks[name] or M.stacks.top_right
 end
 
 --- Resolve a style name or table (following `base`) to a flat table.
@@ -150,385 +150,385 @@ end
 ---@param depth? integer
 ---@return msgroute.stack.Style
 local function get_style(style, depth)
-	depth = depth or 0
-	if style == nil then
-		style = "card"
-	end
-	if type(style) == "string" then
-		style = (user().styles or {})[style] or M.styles[style] or M.styles.card
-	end
-	if style.base and depth < 8 then
-		return vim.tbl_extend("force", get_style(style.base, depth + 1), style, { base = false })
-	end
-	return style
+    depth = depth or 0
+    if style == nil then
+        style = "card"
+    end
+    if type(style) == "string" then
+        style = (user().styles or {})[style] or M.styles[style] or M.styles.card
+    end
+    if style.base and depth < 8 then
+        return vim.tbl_extend("force", get_style(style.base, depth + 1), style, { base = false })
+    end
+    return style
 end
 
 -- Rendering ------------------------------------------------------------------
 
 local function border_rows(border)
-	if border == "none" or border == "" then
-		return 0, 0
-	elseif border == "shadow" then
-		return 1, 1
-	end
-	return 2, 2
+    if border == "none" or border == "" then
+        return 0, 0
+    elseif border == "shadow" then
+        return 1, 1
+    end
+    return 2, 2
 end
 
 ---@param max number
 local function resolve_width(max)
-	return max < 1 and math.floor(vim.o.columns * max) or max
+    return max < 1 and math.floor(vim.o.columns * max) or max
 end
 
 --- Build the toast's lines, extmarks and window config.
 ---@param t msgroute.stack.Toast
 ---@return table cfg win config, string[] lines, table marks, msgroute.stack.Style style, msgroute.stack.Hl hl
 local function layout_text(t)
-	local msg, style = t.msg, get_style(t.opts.style)
-	local level = LEVEL[msg.level] or "Info"
-	local icon = t.opts.icon or msg.opts.icon or (style.icons or {})[level] or M.icons[level]
-	if style.icon == false then
-		icon = ""
-	end
-	local border = style.border or (vim.o.winborder ~= "" and vim.o.winborder or "rounded")
-	local hl = {
-		body = "MsgrouteStackBody" .. level,
-		border = "MsgrouteStackBorder" .. level,
-		title = "MsgrouteStackTitle" .. level,
-		icon = "MsgrouteStackIcon" .. level,
-	}
-	---@type msgroute.stack.Ctx
-	local ctx = { level = level, icon = icon, title = msg.title, hl = hl }
-	local over = type(style.hl) == "function" and style.hl(msg, ctx) or style.hl or {}
-	ctx.hl = vim.tbl_extend("force", hl, over)
-	hl = ctx.hl
+    local msg, style = t.msg, get_style(t.opts.style)
+    local level = LEVEL[msg.level] or "Info"
+    local icon = t.opts.icon or msg.opts.icon or (style.icons or {})[level] or M.icons[level]
+    if style.icon == false then
+        icon = ""
+    end
+    local border = style.border or (vim.o.winborder ~= "" and vim.o.winborder or "rounded")
+    local hl = {
+        body = "MsgrouteStackBody" .. level,
+        border = "MsgrouteStackBorder" .. level,
+        title = "MsgrouteStackTitle" .. level,
+        icon = "MsgrouteStackIcon" .. level,
+    }
+    ---@type msgroute.stack.Ctx
+    local ctx = { level = level, icon = icon, title = msg.title, hl = hl }
+    local over = type(style.hl) == "function" and style.hl(msg, ctx) or style.hl or {}
+    ctx.hl = vim.tbl_extend("force", hl, over)
+    hl = ctx.hl
 
-	local on_border = border ~= "none" and border ~= ""
-	local title_mode = style.title
-	local icon_mode = style.icon
-	if not on_border then
-		title_mode = title_mode == "border" and "inline" or title_mode
-		icon_mode = icon_mode == "title" and "inline" or icon_mode
-	end
-	local title = msg.title ~= "" and msg.title or nil
+    local on_border = border ~= "none" and border ~= ""
+    local title_mode = style.title
+    local icon_mode = style.icon
+    if not on_border then
+        title_mode = title_mode == "border" and "inline" or title_mode
+        icon_mode = icon_mode == "title" and "inline" or icon_mode
+    end
+    local title = msg.title ~= "" and msg.title or nil
 
-	---@type {[1]: string, [2]: string?}[][]
-	local rows
-	if style.render then
-		rows = style.render(msg, ctx)
-	else
-		rows = {}
-		for i, line in ipairs(vim.split(msg.text, "\n", { plain = true })) do
-			local row = {}
-			if i == 1 and icon_mode == "inline" and icon ~= "" then
-				row[#row + 1] = { icon, hl.icon }
-			end
-			if i == 1 and title_mode == "inline" and title then
-				row[#row + 1] = { title .. ": ", hl.title }
-			end
-			row[#row + 1] = { line, hl.body }
-			rows[#rows + 1] = row
-		end
-	end
+    ---@type {[1]: string, [2]: string?}[][]
+    local rows
+    if style.render then
+        rows = style.render(msg, ctx)
+    else
+        rows = {}
+        for i, line in ipairs(vim.split(msg.text, "\n", { plain = true })) do
+            local row = {}
+            if i == 1 and icon_mode == "inline" and icon ~= "" then
+                row[#row + 1] = { icon, hl.icon }
+            end
+            if i == 1 and title_mode == "inline" and title then
+                row[#row + 1] = { title .. ": ", hl.title }
+            end
+            row[#row + 1] = { line, hl.body }
+            rows[#rows + 1] = row
+        end
+    end
 
-	-- border title
-	local btitle
-	if on_border then
-		local parts = {}
-		if icon_mode == "title" and icon ~= "" then
-			parts[#parts + 1] = { icon, hl.icon }
-		end
-		if title_mode == "border" and title then
-			parts[#parts + 1] = { title, hl.title }
-		end
-		if #parts > 0 then
-			table.insert(parts, 1, { " ", hl.border })
-			parts[#parts + 1] = { " ", hl.border }
-			btitle = parts
-		end
-	end
+    -- border title
+    local btitle
+    if on_border then
+        local parts = {}
+        if icon_mode == "title" and icon ~= "" then
+            parts[#parts + 1] = { icon, hl.icon }
+        end
+        if title_mode == "border" and title then
+            parts[#parts + 1] = { title, hl.title }
+        end
+        if #parts > 0 then
+            table.insert(parts, 1, { " ", hl.border })
+            parts[#parts + 1] = { " ", hl.border }
+            btitle = parts
+        end
+    end
 
-	-- width
-	local pad = style.padding or 0
-	local text_w = 0
-	for _, row in ipairs(rows) do
-		local w = 0
-		for _, c in ipairs(row) do
-			w = w + vim.fn.strdisplaywidth(c[1])
-		end
-		row.w = w
-		text_w = math.max(text_w, w)
-	end
-	local title_w = 0
-	for _, c in ipairs(btitle or {}) do
-		title_w = title_w + vim.fn.strdisplaywidth(c[1])
-	end
-	local _, bcols = border_rows(border)
-	local wcfg = style.width or {}
-	local max_w = math.min(resolve_width(wcfg.max or 0.4), vim.o.columns - bcols - 2)
-	local width = math.max(text_w + pad * 2, title_w + 2, wcfg.min or 1)
-	width = math.max(1, math.min(width, max_w))
+    -- width
+    local pad = style.padding or 0
+    local text_w = 0
+    for _, row in ipairs(rows) do
+        local w = 0
+        for _, c in ipairs(row) do
+            w = w + vim.fn.strdisplaywidth(c[1])
+        end
+        row.w = w
+        text_w = math.max(text_w, w)
+    end
+    local title_w = 0
+    for _, c in ipairs(btitle or {}) do
+        title_w = title_w + vim.fn.strdisplaywidth(c[1])
+    end
+    local _, bcols = border_rows(border)
+    local wcfg = style.width or {}
+    local max_w = math.min(resolve_width(wcfg.max or 0.4), vim.o.columns - bcols - 2)
+    local width = math.max(text_w + pad * 2, title_w + 2, wcfg.min or 1)
+    width = math.max(1, math.min(width, max_w))
 
-	-- lines + extmarks
-	local lines, marks = {}, {}
-	for r, row in ipairs(rows) do
-		local lead = pad
-		if style.align == "right" and row.w + pad * 2 < width then
-			lead = width - row.w - pad
-		end
-		local text, col = (" "):rep(lead), lead
-		for _, c in ipairs(row) do
-			text = text .. c[1]
-			if c[2] then
-				marks[#marks + 1] = { r - 1, col, col + #c[1], c[2] }
-			end
-			col = col + #c[1]
-		end
-		lines[#lines + 1] = text
-	end
+    -- lines + extmarks
+    local lines, marks = {}, {}
+    for r, row in ipairs(rows) do
+        local lead = pad
+        if style.align == "right" and row.w + pad * 2 < width then
+            lead = width - row.w - pad
+        end
+        local text, col = (" "):rep(lead), lead
+        for _, c in ipairs(row) do
+            text = text .. c[1]
+            if c[2] then
+                marks[#marks + 1] = { r - 1, col, col + #c[1], c[2] }
+            end
+            col = col + #c[1]
+        end
+        lines[#lines + 1] = text
+    end
 
-	local cfg = {
-		relative = "editor",
-		width = width,
-		border = border,
-		title = btitle,
-		title_pos = btitle and (style.title_pos or "left") or nil,
-		focusable = false,
-		style = "minimal",
-		zindex = get_stack(t.stack).zindex or 150,
-	}
-	return cfg, lines, marks, style, hl
+    local cfg = {
+        relative = "editor",
+        width = width,
+        border = border,
+        title = btitle,
+        title_pos = btitle and (style.title_pos or "left") or nil,
+        focusable = false,
+        style = "minimal",
+        zindex = get_stack(t.stack).zindex or 150,
+    }
+    return cfg, lines, marks, style, hl
 end
 
 ---@param t msgroute.stack.Toast
 local function render(t)
-	local cfg, lines, marks, style, hl = layout_text(t)
-	if not (t.buf and api.nvim_buf_is_valid(t.buf)) then
-		t.buf = api.nvim_create_buf(false, true)
-		vim.bo[t.buf].bufhidden = "wipe"
-	end
-	api.nvim_buf_set_lines(t.buf, 0, -1, false, lines)
-	api.nvim_buf_clear_namespace(t.buf, ns, 0, -1)
-	for _, m in ipairs(marks) do
-		api.nvim_buf_set_extmark(t.buf, ns, m[1], m[2], { end_col = m[3], hl_group = m[4] })
-	end
-	if t.win and api.nvim_win_is_valid(t.win) then
-		cfg.relative = nil -- position is layout()'s; it needs row/col alongside
-		api.nvim_win_set_config(t.win, cfg)
-	else
-		cfg.row, cfg.col, cfg.height, cfg.hide, cfg.noautocmd = 0, 0, 1, true, true
-		t.win = api.nvim_open_win(t.buf, false, cfg)
-	end
-	vim.wo[t.win].winhighlight = table.concat({
-		"Normal:" .. hl.body,
-		"NormalFloat:" .. hl.body,
-		"FloatBorder:" .. hl.border,
-		"FloatTitle:" .. hl.title,
-	}, ",")
-	vim.wo[t.win].wrap = true
-	-- wrapped lines keep the line's leading padding
-	vim.wo[t.win].breakindent = true
-	vim.wo[t.win].breakindentopt = ""
-	vim.wo[t.win].winblend = style.winblend or 0
-	local h = api.nvim_win_text_height(t.win, {}).all
-	h = math.max(1, math.min(h, style.max_height or 10))
-	api.nvim_win_set_config(t.win, { height = h })
-	local brows, bcols = border_rows(cfg.border)
-	t.rows, t.cols = h + brows, cfg.width + bcols
+    local cfg, lines, marks, style, hl = layout_text(t)
+    if not (t.buf and api.nvim_buf_is_valid(t.buf)) then
+        t.buf = api.nvim_create_buf(false, true)
+        vim.bo[t.buf].bufhidden = "wipe"
+    end
+    api.nvim_buf_set_lines(t.buf, 0, -1, false, lines)
+    api.nvim_buf_clear_namespace(t.buf, ns, 0, -1)
+    for _, m in ipairs(marks) do
+        api.nvim_buf_set_extmark(t.buf, ns, m[1], m[2], { end_col = m[3], hl_group = m[4] })
+    end
+    if t.win and api.nvim_win_is_valid(t.win) then
+        cfg.relative = nil -- position is layout()'s; it needs row/col alongside
+        api.nvim_win_set_config(t.win, cfg)
+    else
+        cfg.row, cfg.col, cfg.height, cfg.hide, cfg.noautocmd = 0, 0, 1, true, true
+        t.win = api.nvim_open_win(t.buf, false, cfg)
+    end
+    vim.wo[t.win].winhighlight = table.concat({
+        "Normal:" .. hl.body,
+        "NormalFloat:" .. hl.body,
+        "FloatBorder:" .. hl.border,
+        "FloatTitle:" .. hl.title,
+    }, ",")
+    vim.wo[t.win].wrap = true
+    -- wrapped lines keep the line's leading padding
+    vim.wo[t.win].breakindent = true
+    vim.wo[t.win].breakindentopt = ""
+    vim.wo[t.win].winblend = style.winblend or 0
+    local h = api.nvim_win_text_height(t.win, {}).all
+    h = math.max(1, math.min(h, style.max_height or 10))
+    api.nvim_win_set_config(t.win, { height = h })
+    local brows, bcols = border_rows(cfg.border)
+    t.rows, t.cols = h + brows, cfg.width + bcols
 end
 
 -- Layout ---------------------------------------------------------------------
 
 --- Rows above ui2's msg window, if it's showing.
 local function msg_win_rows()
-	local ok, ui = pcall(require, "vim._core.ui2")
-	local win = ok and ui.wins and ui.wins.msg
-	if not (win and api.nvim_win_is_valid(win)) or api.nvim_win_get_config(win).hide then
-		return 0
-	end
-	local c = api.nvim_win_get_config(win)
-	return api.nvim_win_get_height(win) + select(1, border_rows(c.border or "none"))
+    local ok, ui = pcall(require, "vim._core.ui2")
+    local win = ok and ui.wins and ui.wins.msg
+    if not (win and api.nvim_win_is_valid(win)) or api.nvim_win_get_config(win).hide then
+        return 0
+    end
+    local c = api.nvim_win_get_config(win)
+    return api.nvim_win_get_height(win) + select(1, border_rows(c.border or "none"))
 end
 
 ---@param name string
 local function layout(name)
-	local list = stacks[name] or {}
-	local st = get_stack(name)
-	local m = st.margin or {}
-	local tabline = vim.o.showtabline == 2 or (vim.o.showtabline == 1 and #api.nvim_list_tabpages() > 1)
-	local top = (m.top or 0) + (tabline and 1 or 0)
-	local bottom = vim.o.lines - vim.o.cmdheight - (vim.o.laststatus > 0 and 1 or 0) - (m.bottom or 0)
-	if st.avoid_msg then
-		bottom = bottom - msg_win_rows()
-	end
-	local south = st.anchor:sub(1, 1) == "S"
-	local east = st.anchor:sub(2, 2) == "E"
-	local gap = st.gap or 0
-	local cursor = south and bottom or top
-	for _, t in ipairs(list) do
-		if t.win and api.nvim_win_is_valid(t.win) then
-			local row = south and (cursor - t.rows) or cursor
-			local fits = row >= top and row + t.rows <= bottom
-			local col = east and (vim.o.columns - (m.right or 1) - t.cols) or (m.left or 1)
-			if fits then
-				api.nvim_win_set_config(t.win, { relative = "editor", row = row, col = math.max(0, col), hide = false })
-				cursor = south and (row - gap) or (row + t.rows + gap)
-			else
-				api.nvim_win_set_config(t.win, { hide = true })
-			end
-		end
-	end
+    local list = stacks[name] or {}
+    local st = get_stack(name)
+    local m = st.margin or {}
+    local tabline = vim.o.showtabline == 2 or (vim.o.showtabline == 1 and #api.nvim_list_tabpages() > 1)
+    local top = (m.top or 0) + (tabline and 1 or 0)
+    local bottom = vim.o.lines - vim.o.cmdheight - (vim.o.laststatus > 0 and 1 or 0) - (m.bottom or 0)
+    if st.avoid_msg then
+        bottom = bottom - msg_win_rows()
+    end
+    local south = st.anchor:sub(1, 1) == "S"
+    local east = st.anchor:sub(2, 2) == "E"
+    local gap = st.gap or 0
+    local cursor = south and bottom or top
+    for _, t in ipairs(list) do
+        if t.win and api.nvim_win_is_valid(t.win) then
+            local row = south and (cursor - t.rows) or cursor
+            local fits = row >= top and row + t.rows <= bottom
+            local col = east and (vim.o.columns - (m.right or 1) - t.cols) or (m.left or 1)
+            if fits then
+                api.nvim_win_set_config(t.win, { relative = "editor", row = row, col = math.max(0, col), hide = false })
+                cursor = south and (row - gap) or (row + t.rows + gap)
+            else
+                api.nvim_win_set_config(t.win, { hide = true })
+            end
+        end
+    end
 end
 
 local function layout_all()
-	for name in pairs(stacks) do
-		layout(name)
-	end
+    for name in pairs(stacks) do
+        layout(name)
+    end
 end
 
 -- Follow ui2's msg window: it's shown/resized by set_pos() and hidden by
 -- msg:clear() (both internal), so re-place avoid_msg stacks after either.
 local followed = false
 local function follow_msg_win()
-	if followed then
-		return
-	end
-	local ok, msgs = pcall(require, "vim._core.ui2.messages")
-	if not (ok and type(msgs.set_pos) == "function" and msgs.msg and type(msgs.msg.clear) == "function") then
-		return
-	end
-	followed = true
-	local function relayout()
-		for name, list in pairs(stacks) do
-			if #list > 0 and get_stack(name).avoid_msg then
-				layout(name)
-			end
-		end
-	end
-	local set_pos, clear = msgs.set_pos, msgs.msg.clear
-	msgs.set_pos = function(tgt, ...)
-		local r = set_pos(tgt, ...)
-		if tgt == nil or tgt == "msg" then
-			vim.schedule(relayout)
-		end
-		return r
-	end
-	msgs.msg.clear = function(...)
-		local r = clear(...)
-		vim.schedule(relayout)
-		return r
-	end
+    if followed then
+        return
+    end
+    local ok, msgs = pcall(require, "vim._core.ui2.messages")
+    if not (ok and type(msgs.set_pos) == "function" and msgs.msg and type(msgs.msg.clear) == "function") then
+        return
+    end
+    followed = true
+    local function relayout()
+        for name, list in pairs(stacks) do
+            if #list > 0 and get_stack(name).avoid_msg then
+                layout(name)
+            end
+        end
+    end
+    local set_pos, clear = msgs.set_pos, msgs.msg.clear
+    msgs.set_pos = function(tgt, ...)
+        local r = set_pos(tgt, ...)
+        if tgt == nil or tgt == "msg" then
+            vim.schedule(relayout)
+        end
+        return r
+    end
+    msgs.msg.clear = function(...)
+        local r = clear(...)
+        vim.schedule(relayout)
+        return r
+    end
 end
 
 -- Lifecycle ------------------------------------------------------------------
 
 ---@param t msgroute.stack.Toast
 local function close(t)
-	if t.timer then
-		t.timer:stop()
-		t.timer:close()
-		t.timer = nil
-	end
-	if t.win and api.nvim_win_is_valid(t.win) then
-		api.nvim_win_close(t.win, true)
-	end
-	t.win, t.buf = nil, nil
-	if t.key ~= nil and by_key[t.key] == t then
-		by_key[t.key] = nil
-	end
-	local list = stacks[t.stack] or {}
-	for i, x in ipairs(list) do
-		if x == t then
-			table.remove(list, i)
-			break
-		end
-	end
-	layout(t.stack)
+    if t.timer then
+        t.timer:stop()
+        t.timer:close()
+        t.timer = nil
+    end
+    if t.win and api.nvim_win_is_valid(t.win) then
+        api.nvim_win_close(t.win, true)
+    end
+    t.win, t.buf = nil, nil
+    if t.key ~= nil and by_key[t.key] == t then
+        by_key[t.key] = nil
+    end
+    local list = stacks[t.stack] or {}
+    for i, x in ipairs(list) do
+        if x == t then
+            table.remove(list, i)
+            break
+        end
+    end
+    layout(t.stack)
 end
 
 ---@param t msgroute.stack.Toast
 local function arm(t)
-	if t.timer then
-		t.timer:stop()
-	end
-	local timeout = t.opts.timeout
-	if timeout == false or timeout == 0 then
-		return
-	end
-	t.timer = t.timer or vim.uv.new_timer()
-	t.timer:start(
-		timeout or 3000,
-		0,
-		vim.schedule_wrap(function()
-			if not t.timer then
-				return
-			end
-			local keep = t.opts.keep
-			if keep and keep(t.msg) then
-				return arm(t)
-			end
-			close(t)
-		end)
-	)
+    if t.timer then
+        t.timer:stop()
+    end
+    local timeout = t.opts.timeout
+    if timeout == false or timeout == 0 then
+        return
+    end
+    t.timer = t.timer or vim.uv.new_timer()
+    t.timer:start(
+        timeout or 3000,
+        0,
+        vim.schedule_wrap(function()
+            if not t.timer then
+                return
+            end
+            local keep = t.opts.keep
+            if keep and keep(t.msg) then
+                return arm(t)
+            end
+            close(t)
+        end)
+    )
 end
 
 --- Show (or update, by msg.id) a toast.
 ---@param msg msgroute.Message
 ---@param opts table  stack, style, timeout (ms|false), keep(msg), icon
 function M.show(msg, opts)
-	local key = msg.id
-	local t = key ~= nil and by_key[key] or nil
-	local stack = opts.stack or "top_right"
-	if t and t.stack ~= stack then
-		close(t)
-		t = nil
-	end
-	if not t then
-		t = { key = key, stack = stack, rows = 0, cols = 0 }
-		stacks[stack] = stacks[stack] or {}
-		table.insert(stacks[stack], t)
-		if key ~= nil then
-			by_key[key] = t
-		end
-	end
-	t.msg, t.opts = msg, opts
-	if get_stack(stack).avoid_msg then
-		follow_msg_win()
-	end
-	render(t)
-	layout(stack)
-	arm(t)
+    local key = msg.id
+    local t = key ~= nil and by_key[key] or nil
+    local stack = opts.stack or "top_right"
+    if t and t.stack ~= stack then
+        close(t)
+        t = nil
+    end
+    if not t then
+        t = { key = key, stack = stack, rows = 0, cols = 0 }
+        stacks[stack] = stacks[stack] or {}
+        table.insert(stacks[stack], t)
+        if key ~= nil then
+            by_key[key] = t
+        end
+    end
+    t.msg, t.opts = msg, opts
+    if get_stack(stack).avoid_msg then
+        follow_msg_win()
+    end
+    render(t)
+    layout(stack)
+    arm(t)
 end
 
 --- Close toasts: all of them, or one stack's.
 ---@param stack? string
 function M.dismiss(stack)
-	for name, list in pairs(stacks) do
-		if stack == nil or name == stack then
-			for i = #list, 1, -1 do
-				close(list[i])
-			end
-		end
-	end
+    for name, list in pairs(stacks) do
+        if stack == nil or name == stack then
+            for i = #list, 1, -1 do
+                close(list[i])
+            end
+        end
+    end
 end
 
 local group = api.nvim_create_augroup("msgroute.stack", { clear = true })
 api.nvim_create_autocmd("VimResized", { group = group, callback = layout_all })
 -- floats live in one tabpage: reopen toasts in the new one
 api.nvim_create_autocmd("TabEnter", {
-	group = group,
-	callback = function()
-		local tab = api.nvim_get_current_tabpage()
-		for _, list in pairs(stacks) do
-			for _, t in ipairs(list) do
-				if t.win and api.nvim_win_is_valid(t.win) and api.nvim_win_get_tabpage(t.win) ~= tab then
-					api.nvim_win_close(t.win, true)
-					t.win, t.buf = nil, nil
-					render(t)
-				end
-			end
-		end
-		layout_all()
-	end,
+    group = group,
+    callback = function()
+        local tab = api.nvim_get_current_tabpage()
+        for _, list in pairs(stacks) do
+            for _, t in ipairs(list) do
+                if t.win and api.nvim_win_is_valid(t.win) and api.nvim_win_get_tabpage(t.win) ~= tab then
+                    api.nvim_win_close(t.win, true)
+                    t.win, t.buf = nil, nil
+                    render(t)
+                end
+            end
+        end
+        layout_all()
+    end,
 })
 
 return M
