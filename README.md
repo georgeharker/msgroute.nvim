@@ -1,6 +1,6 @@
 # msgroute.nvim
 
-Route Neovim's messages with plain Lua functions. It handles `vim.notify`, the messages shown by Neovim's built-in ui2 message system, and LSP progress, and sends each one to a **view**. A view is a toast (snacks, nvim-notify or mini.notify) or one of ui2's own windows: `msg`, `pager` or `cmd`.
+Route Neovim's messages with plain Lua functions. It handles `vim.notify`, the messages shown by Neovim's built-in ui2 message system, and LSP progress, and sends each one to a **view**. A view is a toast (msgroute's own [stacked toasts](#stacked-toasts), snacks, nvim-notify or mini.notify) or one of ui2's own windows: `msg`, `pager` or `cmd`.
 
 It's meant for setups that rely on Neovim 0.12's ui2 instead of noice.nvim, but still want noice-style routing. For example, errors can show as toasts while chatter goes to the small message window that disappears on its own.
 
@@ -143,17 +143,19 @@ Some kinds never reach filters. `passthrough_kinds` (default: `search_cmd`, `sea
 views = {
     toast = { backend = { "snacks", "nvim_notify", "mini_notify", "ui2" } },
     mini  = { backend = { "ui2", "mini_notify", "snacks", "nvim_notify" }, target = "msg" },
+    stack      = { backend = "stack", stack = "top_right", style = "card" },
+    stack_mini = { backend = "stack", stack = "bottom_right", style = "line", timeout = 2000 },
     pager = { backend = "ui2", target = "pager" },
     cmd   = { backend = "ui2", target = "cmd" },
     skip  = { backend = "skip" },
 }
 ```
 
-`backend` is either one backend or a list of them. With a list, the first backend that's available is used. Any other keys are passed to the backend as options. All backends accept `timeout`. The snacks backend also takes `style` and `notify = {...}`.
+`backend` is either one backend or a list of them. With a list, the first backend that's available is used. Any other keys are passed to the backend as options. All backends accept `timeout`. The snacks backend also takes `style` and `notify = {...}`. The `stack` backend's options are described in [Stacked toasts](#stacked-toasts).
 
 ### Backends
 
-The built-in backends are `ui2`, `echo`, `snacks`, `nvim_notify`, `mini_notify` and `skip`. To write your own:
+The built-in backends are `stack`, `ui2`, `echo`, `snacks`, `nvim_notify`, `mini_notify` and `skip`. To write your own:
 
 ```lua
 local mr = require("msgroute")
@@ -169,6 +171,292 @@ A file at `lua/msgroute/backends/<name>.lua` is also found by name.
 ### Progress
 
 LSP progress is turned into progress messages with a stable `id` for each task. The `ui2` backend sends these with `nvim_echo(kind="progress")`, so the line updates in place. Other backends fire the `Progress` autocmd themselves when `progress.emit_event` is set. Either way, `vim.ui.progress_status()` works in a statusline.
+
+## Stacked toasts
+
+The `stack` backend is msgroute's own notification windows, with no other plugin needed. Each message is a small floating window (a *toast*). Toasts pile up from a corner of the screen, which is a *stack*, and each one is drawn in a *style*. Stacks and styles are plain tables with names, so different routes can put messages in different corners and give them different looks.
+
+### Setup
+
+Point routes (or `defaults`) at a view that uses the `stack` backend. Two such views are built in: `stack` (cards at the top right) and `stack_mini` (single lines at the bottom right, kept above ui2's message window).
+
+```lua
+local F = require("msgroute.filters")
+require("msgroute").setup({
+    defaults = { notify = "stack" },
+    routes = {
+        { filter = F.nvim_errors, view = "stack", opts = { timeout = 5000 } },
+        { filter = F.all(F.notify, F.title("whichpy", true)), view = "stack_mini" },
+    },
+})
+
+vim.api.nvim_create_user_command("Notifications", require("msgroute").history, {})
+vim.keymap.set("n", "<leader>n", function() require("msgroute").dismiss() end, { desc = "Dismiss notifications" })
+```
+
+A view that uses the `stack` backend takes these options:
+
+| option | default | |
+|---|---|---|
+| `stack` | `"top_right"` | Which stack (corner) its toasts go to |
+| `style` | `"card"` | A style name, or a style table (see [Styles](#styles)) |
+| `timeout` | `3000` | Milliseconds before the toast closes. `false` (or `0`) keeps it until dismissed |
+| `keep` | | `fun(msg): boolean`. While it returns true, the toast stays past its timeout (checked each time the timeout runs out) |
+| `icons` | | Per-level icons for this view (see [Icons](#icons)) |
+| `history` | `true` | `false` leaves this view's toasts out of the history |
+| `running_icon`, `done_icon` | spinner, check mark | Icons for progress while it runs and when it's done |
+
+Like any view option, these can also be set for a single route with `opts`, for example `{ filter = ..., view = "stack", opts = { style = "loud", timeout = false } }`. An `icon` in a `vim.notify` call's options (`vim.notify(text, level, { icon = "..." })`) replaces the level icon for that message.
+
+```lua
+views = {
+    stack = {
+        backend = "stack",
+        stack = "top_right",
+        style = "card",
+        -- keep toasts up while typing a command
+        keep = function() return vim.fn.getcmdpos() > 0 end,
+    },
+    -- a second look for chatty plugins, in its own corner
+    quiet = { backend = "stack", stack = "bottom_left", style = "line", timeout = 1500, history = false },
+},
+```
+
+### Stacks
+
+A stack is a corner that toasts pile up from. The oldest toast sits nearest the corner and newer ones are added further out. When a toast doesn't fit on the screen it's hidden, and it appears once older toasts close and make room.
+
+Built in:
+
+| stack | |
+|---|---|
+| `top_right` | `{ anchor = "NE" }` |
+| `bottom_right` | `{ anchor = "SE", avoid_msg = true }` |
+| `top_left` | `{ anchor = "NW" }` |
+| `bottom_left` | `{ anchor = "SW" }` |
+
+Add your own, or redefine one of these, under `stack.stacks`:
+
+```lua
+require("msgroute").setup({
+    stack = {
+        stacks = {
+            -- leave room for a bottom winbar, and space the toasts out
+            bottom_right = { anchor = "SE", avoid_msg = true, margin = { bottom = 1, right = 2 }, gap = 1 },
+            -- a new stack: top left, clear of a sidebar such as a file tree
+            left = { anchor = "NW", margin = { top = 1, left = 32 } },
+        },
+    },
+})
+```
+
+| field | default | |
+|---|---|---|
+| `anchor` | required | `"NE"`, `"SE"`, `"NW"` or `"SW"`: the corner, and so which way the stack grows |
+| `margin` | `{ top = 0, right = 1, bottom = 0, left = 1 }` | Cells kept free at each edge. The tabline, statusline and cmdline are always kept clear on top of this |
+| `gap` | `0` | Empty rows between toasts |
+| `avoid_msg` | `false` | Sit above ui2's message window while it's showing, and move back down when it closes |
+| `zindex` | `150` | For toasts in this stack |
+
+A stack given in `stack.stacks` replaces a built-in one with the same name entirely (the tables aren't merged), so include `anchor`.
+
+### Styles
+
+A style describes one toast. Two are built in:
+
+```lua
+card = {                      -- bordered box, icon + title on the border
+    title = "border",
+    icon = "title",
+    padding = 1,
+    width = { min = 30, max = 0.4 },
+    max_height = 10,
+},
+line = {                      -- one borderless line, icon + title inline, right-aligned
+    border = "none",
+    title = "inline",
+    icon = "inline",
+    align = "right",
+    padding = 1,
+    width = { min = 1, max = 0.5 },
+    max_height = 5,
+    winblend = 30,
+    hl = { body = "MsgArea" },
+},
+```
+
+| field | default | |
+|---|---|---|
+| `base` | | Name of a style to start from. Its fields are copied and this style's fields replace them |
+| `border` | `'winborder'`, or `"rounded"` | Any `nvim_open_win()` border: `"none"`, `"single"`, `"rounded"`, a list of characters, ... |
+| `title` | | Where the message title goes: `"border"` (on the top border), `"inline"` (before the text, as `title: `) or `false` |
+| `title_pos` | `"left"` | `"left"`, `"center"` or `"right"`, for a title on the border |
+| `icon` | | Where the level icon goes: `"title"` (on the border, before the title), `"inline"` (before the text) or `false` |
+| `icons` | | Per-level icons for this style (see [Icons](#icons)) |
+| `align` | `"left"` | `"right"` right-aligns lines that are narrower than the toast |
+| `padding` | `0` | Spaces either side of the text |
+| `width` | `{ min = 1, max = 0.4 }` | Toast width in columns. A `max` below 1 is a fraction of `'columns'`. The toast is as wide as its widest line (or its title), within these limits. Longer lines wrap |
+| `max_height` | `10` | Rows of text before the rest is cut off |
+| `winblend` | `0` | Transparency, as `'winblend'` |
+| `hl` | | Highlight overrides: a table, or a function (see [Highlights](#highlights)) |
+| `render` | | A function that builds the text itself (see [Render functions](#render-functions)) |
+
+With `border = "none"` there's no border to put things on, so `title = "border"` and `icon = "title"` act like `"inline"`.
+
+Define styles under `stack.styles` and use them by name. `base` keeps a variant short:
+
+```lua
+require("msgroute").setup({
+    stack = {
+        styles = {
+            -- a card with a grey border and the title centred
+            subtle = { base = "card", title_pos = "center", hl = { border = "Comment" } },
+            -- a card with no icon and a square border
+            plain = { base = "card", icon = false, border = "single" },
+            -- a narrow line style for the left side
+            ticker = { base = "line", align = "left", width = { max = 40 } },
+        },
+    },
+    views = {
+        subtle = { backend = "stack", style = "subtle" },
+    },
+})
+```
+
+A style in `stack.styles` with the same name as a built-in one (`card` or `line`) replaces it, so changing `card` there changes the `stack` view's look too.
+
+`base` copies the named style's fields one level deep: a table such as `width` or `hl` replaces the base's table rather than merging with it. In the `ticker` example above, `width` is now `{ max = 40 }`, so `min` falls back to its default. A style can also be given inline in a view or route, `style = { base = "card", ... }`, without a name.
+
+#### Highlights
+
+Each toast is coloured with four groups, chosen by the message's level (`Error`, `Warn`, `Info`, `Debug` or `Trace`):
+
+| group | default link | |
+|---|---|---|
+| `MsgrouteStackBody<Level>` | `NormalFloat` | The window background and the message text |
+| `MsgrouteStackBorder<Level>` | `Diagnostic<Level>` | The border |
+| `MsgrouteStackTitle<Level>` | `Diagnostic<Level>` | The title |
+| `MsgrouteStackIcon<Level>` | `Diagnostic<Level>` | The level icon |
+
+`Debug` and `Trace` link to `Comment`, because there's no `DiagnosticDebug`. The links are defaults, so a colorscheme or your config can set the groups directly.
+
+A style's `hl` picks other groups for its toasts. As a table it applies to every level:
+
+```lua
+subtle = { base = "card", hl = { border = "FloatBorder", title = "Title" } },
+```
+
+As a function it's called for each toast with the message and a context, and returns the groups to change. Anything it leaves out keeps its usual group:
+
+```lua
+loud = {
+    base = "card",
+    hl = function(msg, ctx)
+        -- ctx.level: "Error", "Warn", ...; ctx.hl: the groups the toast would use
+        if msg.level == vim.log.levels.ERROR then
+            return { body = "DiagnosticVirtualTextError", border = "DiagnosticError" }
+        end
+        return {}
+    end,
+},
+```
+
+The keys are `body`, `border`, `title` and `icon`.
+
+#### Icons
+
+The level icon is looked up in this order, and the first one that sets that level wins:
+
+1. the `icon` in a `vim.notify` call's options (for that message only)
+2. the view's `icons`
+3. the style's `icons`
+4. `stack.icons` in the config
+5. the built-in icons (Nerd Font glyphs)
+
+Each set maps level names to an icon. An icon is a string, or a function that's given the message and returns one:
+
+```lua
+require("msgroute").setup({
+    stack = {
+        -- Nerd Font glyphs as \u{} escapes (pasted glyphs work too)
+        icons = {
+            Error = "\u{f057} ",
+            Warn = "\u{f071} ",
+            Info = "\u{f05a} ",
+            Debug = "\u{f188} ",
+            Trace = "\u{f040} ",
+        },
+        styles = {
+            -- no icons except for errors
+            quiet = { base = "line", icons = { Warn = "", Info = "", Debug = "", Trace = "" } },
+            -- an icon per plugin, by the message's title
+            per_source = {
+                base = "card",
+                icons = {
+                    Info = function(msg)
+                        return ({ git = "\u{e702} ", lsp = "\u{f085} " })[msg.title] or "\u{f05a} "
+                    end,
+                },
+            },
+        },
+    },
+})
+```
+
+Include a trailing space in an icon if you want a gap after it. An empty string shows no icon for that level, and `icon = false` in a style turns icons off for every level.
+
+#### Render functions
+
+For full control of the text, give a style a `render` function. It's called with the message and the same context as `hl` (`ctx.level`, `ctx.icon`, `ctx.title` and `ctx.hl`, the resolved groups), and returns the toast's lines. Each line is a list of `{ text, highlight group }` chunks, as for `nvim_echo()`:
+
+```lua
+badge = {
+    base = "line",
+    render = function(msg, ctx)
+        return {
+            { { " " .. ctx.level:upper() .. " ", "Visual" }, { " " .. msg.text, ctx.hl.body } },
+        }
+    end,
+},
+```
+
+The style's other fields still apply: the border (and its title and icon, if they're placed on it), width, padding, alignment, `max_height` and `winblend`. Only the text inside the window comes from `render`, so put any inline title or icon in the lines yourself.
+
+### History
+
+Every toast is kept in a history. `require("msgroute").history()` (or `:MsgRoute history`) toggles a window that lists them, newest first: time, icon, level, title and message, coloured like the toasts. `q` or `<Esc>` closes it.
+
+A message that updates in place (same id) has one entry. For progress, only the outcome is kept, not every update. A view with `history = false` keeps its toasts out of the history.
+
+```lua
+require("msgroute").setup({
+    stack = {
+        history = {
+            size = 200,          -- entries kept
+            date_format = "%R",  -- os.date() format for the time
+            width = 0.6,         -- window size, as fractions of the editor
+            height = 0.6,
+            border = nil,        -- defaults to 'winborder', or "rounded"
+        },
+    },
+})
+```
+
+The window uses `MsgrouteHistory` (linked to `NormalFloat`), `MsgrouteHistoryBorder` (`FloatBorder`), `MsgrouteHistoryDate` (`Special`) and `MsgrouteHistoryTitle` (`Title`). `require("msgroute.stack").get_history()` returns the entries, oldest first, and `clear_history()` empties it.
+
+### Dismissing
+
+`require("msgroute").dismiss()` closes every toast. `dismiss("bottom_right")` closes only that stack's toasts. Both take the name of a stack, not of a view.
+
+### Progress
+
+A progress message shows as a toast that updates in place: the `running_icon`, the percentage, the current detail and the source (e.g. the LSP client). It has no timeout while it runs. When it finishes it switches to the `done_icon` and closes after the view's `timeout`, or 2 seconds.
+
+### Behaviour notes
+
+- Toasts don't take focus and can't be entered.
+- They're re-placed when the editor is resized, and reopened in the new tab when you switch tabs.
+- A stack with `avoid_msg` follows ui2's message window by wrapping two internal ui2 functions (`set_pos` and `msg:clear`), the same way the `msg_show` source does. Like that source, it may need updating as ui2 changes.
 
 ## Example: replacing noice.nvim
 
@@ -338,6 +626,7 @@ local progress = vim.ui.progress_status()
 - **notify:** replaces `vim.notify`.
 - **msg_show:** wraps `require("vim._core.ui2.messages").msg_show`. This is an internal ui2 function, the same kind tiny-cmdline.nvim wraps, so it may need updating as ui2 changes. Messages sent to a ui2 view are re-rendered in that view's target window. Messages that the ui2 backend sends itself are tagged with an `nvim_echo` id and steered to their target when they come back.
 - **lsp_progress:** listens for `LspProgress`.
+- **stack backend:** each toast is a floating window placed by its stack. Bottom stacks with `avoid_msg` also wrap ui2's internal `set_pos` and `msg:clear` to follow the message window.
 
 `:checkhealth msgroute` shows which sources are hooked in and which backend each view ended up using.
 
@@ -345,4 +634,5 @@ local progress = vim.ui.progress_status()
 
 ```sh
 nvim --clean --headless -l tests/smoke.lua
+nvim --clean --headless -l tests/stack.lua
 ```
