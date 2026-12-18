@@ -85,4 +85,34 @@ ok(lines[#lines]:find("still works", 1, true) and lines[#lines]:find("default", 
 ok(lines[#lines - 1]:find("unrouted", 1, true), "log records unrouted msg_show")
 mr.disable()
 ok(vim.notify ~= require("msgroute.sources.notify").notify, "disable restores vim.notify")
+
+-- nvim_notify: a view with `instance` sends through its own instance, created once
+local sent, made = {}, {}
+local function fake_instance(tag)
+  return setmetatable({ notify = function() end }, { __call = function(_, m, _, o)
+    table.insert(sent, { via = tag, text = m, render = o.render }); return { id = #sent } end })
+end
+package.loaded["notify"] = setmetatable({ instance = function(cfg, inherit)
+  table.insert(made, { cfg = cfg, inherit = inherit }); return fake_instance("inst") end },
+  { __call = function(_, m, _, o) table.insert(sent, { via = "global", text = m, render = o.render }); return { id = #sent } end })
+mr.setup({ views = {
+  plain = { backend = "nvim_notify" },
+  corner = { backend = "nvim_notify", instance = { top_down = false, inherit = false } },
+  given = { backend = "nvim_notify", instance = fake_instance("given") },
+}, routes = {
+  { filter = F.title("plain"), view = "plain" },
+  { filter = F.title("corner"), view = "corner", opts = { render = "minimal" } },
+  { filter = F.title("given"), view = "given" },
+} })
+vim.notify("a", vim.log.levels.INFO, { title = "plain" })
+vim.notify("b", vim.log.levels.INFO, { title = "corner" })
+vim.notify("c", vim.log.levels.INFO, { title = "corner" })
+vim.notify("d", vim.log.levels.INFO, { title = "given" })
+ok(sent[1] and sent[1].via == "global", "nvim_notify without instance uses the global notify")
+ok(sent[2] and sent[2].via == "inst" and sent[3].via == "inst" and #made == 1, "instance created once and reused")
+ok(made[1] and made[1].inherit == false and made[1].cfg.top_down == false and made[1].cfg.inherit == nil,
+  "instance config passed through, inherit flag stripped")
+ok(sent[2].render == "minimal", "route opts reach the instance")
+ok(sent[4] and sent[4].via == "given", "an existing instance is used as is")
+mr.disable()
 vim.cmd(failed and "cq" or "qa!")

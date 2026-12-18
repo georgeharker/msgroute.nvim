@@ -1,10 +1,14 @@
 -- rcarriga/nvim-notify. View opts: timeout, render, stages, any notify opts
--- via `notify = {...}`.
+-- via `notify = {...}`, and `instance`: this view's own nvim-notify instance
+-- (its own stack, so a separate position/animation/render), given as a
+-- notify.Config table (created on first use, inheriting the global config
+-- unless `inherit = false`), or an instance from require("notify").instance().
 
 local Backend = require("msgroute.backend").Backend
 
 ---@class msgroute.backends.NvimNotify: msgroute.Backend
 ---@field records table<integer|string, table>
+---@field inst? table nvim-notify instance (opts.instance)
 local NvimNotify = Backend:extend("nvim_notify")
 
 function NvimNotify:init()
@@ -15,10 +19,30 @@ function NvimNotify:available()
     return (pcall(require, "notify"))
 end
 
+--- nvim-notify to send through: the view's own instance, or the global one.
+---@return table|fun(msg: string, level: integer?, opts: table?): table
+function NvimNotify:notifier()
+    local inst = self.opts.instance
+    if inst == nil then
+        return require("notify")
+    end
+    if not self.inst then
+        if type(inst) == "table" and type(inst.notify) == "function" then
+            self.inst = inst -- an existing instance
+        else
+            local cfg = vim.deepcopy(inst)
+            local inherit = cfg.inherit ~= false
+            cfg.inherit = nil
+            self.inst = require("notify").instance(cfg, inherit)
+        end
+    end
+    return self.inst
+end
+
 ---@param msg msgroute.Message
 ---@param extra? table
 function NvimNotify:send(msg, extra)
-    local notify = require("notify")
+    local notify = self:notifier()
     local o = vim.tbl_extend("force", self.opts.notify or {}, msg.opts, { title = msg.title }, extra or {})
     o.id = nil
     local t = self:timeout(msg, -1)

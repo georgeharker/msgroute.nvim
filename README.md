@@ -149,7 +149,29 @@ views = {
 }
 ```
 
-`backend` is either one backend or a list of them. With a list, the first backend that's available is used. Any other keys are passed to the backend as options. All backends accept `timeout`. The snacks backend also takes `style` and `notify = {...}`.
+`backend` is either one backend or a list of them. With a list, the first backend that's available is used. Any other keys are passed to the backend as options. All backends accept `timeout`. The snacks backend also takes `style` and `notify = {...}`. The nvim_notify backend takes `notify = {...}` and `instance`.
+
+Several views can share a backend with different options, so a message's look is chosen by its route. For example, a quieter toast for chatty plugins:
+
+```lua
+views = {
+    quiet = { backend = "snacks", style = "minimal" },
+},
+routes = {
+    { filter = F.all(F.notify, F.title("whichpy", true)), view = "quiet" },
+},
+```
+
+snacks and mini.notify each keep a single stack. nvim-notify can run several: give a view its own `instance` (a `notify.Config` table, created on first use and inheriting the global config unless `inherit = false`, or an instance from `require("notify").instance()`) to show its messages in a separate stack, e.g. growing up from the bottom right:
+
+```lua
+views = {
+    corner = {
+        backend = "nvim_notify",
+        instance = { top_down = false, render = "minimal", stages = "static" },
+    },
+},
+```
 
 ### Backends
 
