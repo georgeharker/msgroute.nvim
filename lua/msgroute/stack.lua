@@ -559,7 +559,9 @@ function M.show_history()
     end
     local cfg = user().history or {}
     local date_format = cfg.date_format or "%R"
-    local lines, marks = {}, {}
+    -- the prefix is overlaid on leading spaces (as snacks does) so that
+    -- 'breakindent' lines wrapped text up under the message
+    local lines, prefixes = {}, {}
     for i = #history, 1, -1 do
         local e = history[i]
         local parts = {
@@ -568,17 +570,18 @@ function M.show_history()
             { e.level:upper(), "MsgrouteStackTitle" .. e.level },
             { e.title ~= "" and e.title or nil, "MsgrouteHistoryTitle" },
         }
-        local prefix, col, row = "", 0, #lines
+        local virt, width = {}, 0
         for _, p in ipairs(parts) do
             if p[1] then
-                marks[#marks + 1] = { row, col, col + #p[1], p[2] }
-                prefix = prefix .. p[1] .. " "
-                col = col + #p[1] + 1
+                virt[#virt + 1] = { p[1], p[2] }
+                virt[#virt + 1] = { " " }
+                width = width + vim.fn.strdisplaywidth(p[1]) + 1
             end
         end
-        local indent = (" "):rep(vim.fn.strdisplaywidth(prefix))
-        for j, l in ipairs(vim.split(e.text, "\n", { plain = true })) do
-            lines[#lines + 1] = (j == 1 and prefix or indent) .. l
+        prefixes[#lines] = virt
+        local indent = (" "):rep(width)
+        for _, l in ipairs(vim.split(e.text, "\n", { plain = true })) do
+            lines[#lines + 1] = indent .. l
         end
     end
     if #lines == 0 then
@@ -586,8 +589,8 @@ function M.show_history()
     end
     local buf = api.nvim_create_buf(false, true)
     api.nvim_buf_set_lines(buf, 0, -1, false, lines)
-    for _, m in ipairs(marks) do
-        api.nvim_buf_set_extmark(buf, ns, m[1], m[2], { end_col = m[3], hl_group = m[4] })
+    for row, virt in pairs(prefixes) do
+        api.nvim_buf_set_extmark(buf, ns, row, 0, { virt_text = virt, virt_text_pos = "overlay" })
     end
     vim.bo[buf].modifiable = false
     vim.bo[buf].bufhidden = "wipe"
@@ -608,6 +611,7 @@ function M.show_history()
     vim.wo[win].wrap = true
     vim.wo[win].breakindent = true
     vim.wo[win].cursorline = true
+    vim.wo[win].fillchars = "eob: "
     vim.bo[buf].filetype = HISTORY_FT
     for _, key in ipairs({ "q", "<Esc>" }) do
         vim.keymap.set("n", key, "<cmd>close<cr>", { buffer = buf, nowait = true, desc = "Close" })

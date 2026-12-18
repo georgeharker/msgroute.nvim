@@ -129,8 +129,13 @@ ok(#S.get_history() == 3, "finished progress is recorded")
 mr.history()
 local hb = vim.api.nvim_get_current_buf()
 local hl1 = vim.api.nvim_buf_get_lines(hb, 0, 1, false)[1]
+-- the time/icon/level/title prefix is an overlay on the line's leading spaces
+local mark = vim.api.nvim_buf_get_extmarks(hb, -1, { 0, 0 }, { 0, -1 }, { details = true })[1]
+local prefix = mark and table.concat(vim.tbl_map(function(c)
+    return c[1]
+end, mark[4].virt_text)) or ""
 ok(
-    vim.bo[hb].filetype == "msgroute_history" and hl1:find("INFO", 1, true) and hl1:find("ok", 1, true),
+    vim.bo[hb].filetype == "msgroute_history" and prefix:find("INFO", 1, true) and hl1:find("ok", 1, true),
     "history window lists newest first"
 )
 mr.history()
